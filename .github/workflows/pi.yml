@@ -1,0 +1,56 @@
+name: Pi Comment Trigger
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  pi:
+    if: github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, '@pi')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Pi
+        id: pi
+        uses: pukpuklouis/pi-agent-action@v1
+        with:
+          api_key: ${{ secrets.OPENROUTER_API_KEY }}
+          prompt: |
+            You are Pi running in GitHub Actions.
+            A user commented "@pi" to trigger you.
+            Read the repository and respond to the request in the comment.
+            Keep the reply concise.
+
+            Comment:
+            ${{ github.event.comment.body }}
+          tools: read
+          working_directory: .
+
+      - name: Post Pi response
+        uses: actions/github-script@v7
+        env:
+          PI_RESPONSE: ${{ steps.pi.outputs.response }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const response = (process.env.PI_RESPONSE || "").trim();
+            const max = 60000;
+            const body = response.length > max
+              ? `${response.slice(0, max)}\n\n_(truncated)_`
+              : (response || "_No response_");
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `### Pi\n\n${body}`,
+            });
